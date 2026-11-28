@@ -6,15 +6,6 @@ import subprocess
 import os
 import socket
 import sys
-from openai import OpenAI
-
-# 设置 OpenAI API 密钥
-OPENAI_API_KEY = os.getenv("DEEPSEEK_API_KEY")  # 请确保环境变量中已设置 DEEPSEEK_API_KEY
-if not OPENAI_API_KEY:
-    raise ValueError("请设置环境变量 DEEPSEEK_API_KEY")
-
-# 初始化 OpenAI 客户端
-client = OpenAI(api_key=OPENAI_API_KEY, base_url="https://api.deepseek.com/v1")
 
 def get_git_diff():
     """获取当前 git 暂存区的 diff 输出"""
@@ -22,13 +13,14 @@ def get_git_diff():
         result = subprocess.run(
             ["git", "diff", "--cached", "--unified=3"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True
         )
         return result.stdout
     except subprocess.CalledProcessError as e:
         print(f"获取 git diff 失败: {e}", file=sys.stderr)
-        return None
+        raise
 
 def limit_diff_output(diff_output: str, max_chars=1000):
     """Limits the diff output for each file to a maximum number of characters."""
@@ -67,6 +59,7 @@ def git_commit(message: str):
         print("提交成功！")
     except subprocess.CalledProcessError as e:
         print(f"Git 提交失败: {e}", file=sys.stderr)
+        raise
 
 def check_for_draft_content(diff_content: str):
     """检查 diff 内容中是否包含草稿标记"""
@@ -80,7 +73,8 @@ def check_for_draft_content(diff_content: str):
 
 def generate_commit_message(diff_content: str):
     """使用 OpenAI API 根据 diff 生成 commit message"""
-    if not diff_content:
+    api_key = os.getenv("DEEPSEEK_API_KEY")
+    if not diff_content or not api_key:
         return None
 
     # 构造提示词
@@ -95,6 +89,8 @@ def generate_commit_message(diff_content: str):
 """
 
     try:
+        from openai import OpenAI
+        client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com/v1")
         response = client.chat.completions.create(
             model="deepseek-chat",  # 使用适合的模型
             messages=[
