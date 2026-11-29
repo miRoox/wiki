@@ -1,11 +1,259 @@
 created: 20230321133042414
 creator: miRoox
-modified: 20260209154340886
+modified: 20261129152013685
 modifier: miRoox
 parent: 算法
-tags: 算法 TODO 分类
+tags: 算法 分类
 title: 排序算法
 tmap.id: 7c491312-31b3-4421-a75a-3a612fb601fe
 type: text/vnd.tiddlywiki
 
 ''排序算法''（Sorting algorithm）是一种能将一串数据依照特定排[[序|序关系]]方式[[排列]]的[[算法]]。
+
+排序前需要确定''按什么关系比较''，再选择算法。比较规则决定哪些元素在前、哪些元素等价；算法的稳定性决定等价元素是否保留输入次序。
+
+!! 严格弱序
+
+设 `comp(a,b)` 表示“a 应严格排在 b 前”，定义
+
+$$
+a\sim b\iff\neg\operatorname{comp}(a,b)\land\neg\operatorname{comp}(b,a).
+$$
+
+用于一般比较排序的关系通常要求是''严格弱序''（strict weak ordering）：
+
+* 非自反：`comp(a,a)` 总为 false。因此 `<=` 不能直接作为这种比较器。
+* 传递：若 `comp(a,b)` 和 `comp(b,c)` 为真，则 `comp(a,c)` 为真。
+* 不可比关系传递：若 $$a\sim b$$ 且 $$b\sim c$$，则 $$a\sim c$$。
+
+非自反和传递还蕴含非对称性：`comp(a,b)` 为真时，`comp(b,a)` 必须为假。这些条件使 $$\sim$$ 成为等价关系，并使各等价类之间形成严格[[全序|全序关系]]。元素等价不要求对象相同，也不要求语言的 `==` 为真，例如按字符串长度排序时，`"ab"` 与 `"cd"` 可等价。
+
+按 `comp` 升序排列后的序列 $$a_0,\ldots,a_{n-1}$$ 应满足：对任意 $$i<j$$，`comp(a[j],a[i])` 为 false。在关系合法时，检查相邻项即可推出这个全局性质；关系不合法时，相邻项“看起来有序”可能掩盖远处的逆序。定义参见 [[C++：Sorting and related operations|https://eel.is/c++draft/alg.sorting.general]]。
+
+!! 稳定性
+
+''稳定排序''（stable sort）保持等价元素的原始相对次序：输入中 a 在 b 前且 $$a\sim b$$，输出中 a 仍在 b 前。它不要求元素停留在原索引，也不保证不同键的次序不变。
+
+例如 `(2,A), (1,B), (2,C)` 按数值稳定排序得到 `(1,B), (2,A), (2,C)`；A 和 C 的相对次序保留。稳定性还允许先按次要键排序，再按主要键稳定排序来实现多关键字排序。
+
+稳定性是算法对''给定比较关系''的保证，不会自动修复比较器。显式把原索引作为合法键的最后一项，也能得到保留原次序的效果，但必须先确保前面的键构成合法的顺序。
+
+!! 含 NaN 的列表为什么不能直接用普通小于号
+
+[[双精度浮点数（IEEE754）]] 的 NaN 与所有数都无序。对普通 `<`，虽然有 `1 < 2`，却有
+
+$$
+1\sim\mathrm{NaN},\qquad\mathrm{NaN}\sim2,\qquad1\not\sim2.
+$$
+
+因此普通浮点 `<` 在含 NaN 的值域上''不是严格弱序''：失败的是不可比关系的传递性，不是普通 `<` 本身的传递性。
+
+对列表 `[2, NaN, 1]`，相邻两对的 `<` 都为假，但首尾仍逆序。若要求稳定性保留 2 与 NaN、NaN 与 1 的相对位置，就必须保留 `2 → NaN → 1`；而数值升序又要求 1 在 2 前。这说明这些要求无法同时满足，不能解释成“NaN 是一个稳定的分隔符”。
+
+* C++ 的 `std::sort` 和 `std::stable_sort` 都要求严格弱序；把含 NaN 的范围直接交给普通 `<` 违反契约，行为未定义。不能把某次输出当作保证。
+* Python 的 `sorted` 和 `list.sort` 是稳定排序，但不会自动为 NaN 选定位置。直接排序含 NaN 的列表，可能留下逆序的普通数；不要依赖某版本的特定结果。
+* Julia 的默认比较器是 `isless`，已为 NaN 规定次序。改成 `lt=<` 后仍会落入上述问题，显式指定稳定算法也不能挽救无效比较器。
+
+这些差异分别来自 [[C++ 比较器要求|https://eel.is/c++draft/alg.sorting.general]]、[[Python Sorting HOWTO|https://docs.python.org/3/howto/sorting.html]] 和 [[Julia Sorting|https://docs.julialang.org/en/v1/base/sort/]]。
+
+!! 为 NaN 明确选择规则
+
+常见的应用规则是：''非 NaN 按数值升序，所有 NaN 等价并放在末尾''。比较两项时，先比较是否 NaN；只有两项都不是 NaN 时才调用普通 `<`。这样 NaN 独立成一个等价类，正负零仍等价；再用稳定算法保留 NaN 之间、重复数值之间及正负零之间的输入次序。
+
+等价的键是 `(isnan(x), 0 if isnan(x) else x)`。NaN 对应的第二项必须替换成可正常比较的常量，避免 NaN 继续进入同一组的数值比较。若业务要求 NaN ''保持原索引''，则应抽取非 NaN 排序，再填回非 NaN 的槽位；这是另一种规则，不是通常的整表排序。
+
+!! 与 IEEE 754 totalOrder 的区别
+
+IEEE 754 的 `totalOrder(x,y)` 是''非严格''全序谓词；同一规范表示与自身比较为 true。不能把它原样当作要求严格关系的 `comp`，应使用 `totalOrder(x,y) && !totalOrder(y,x)`，或比较对应的排序键。
+
+它在同一格式的规范表示上大体按以下次序排列：
+
+```
+负 NaN < -∞ < 负有限数 < -0 < +0 < 正有限数 < +∞ < 正 NaN
+```
+
+同号 NaN 内，正号的 signaling NaN 在 quiet NaN 前，负号则相反。IEEE 754-2008 还要求：正 NaN 的 payload 按整数升序，负 NaN 反序；IEEE 754-2019 将其余 NaN 次序改为由实现规定，仍可沿用 2008 的规则。`totalOrder` 本身不因 sNaN 或 qNaN 触发异常。这里讨论 binary64；不要把规范表示上的全序不加限定地推广成所有格式、所有非规范编码的位模式全序。参见 [[IEEE 754-2019 §5.10|https://rtrb.org/FileTransfer/IEEE%20754-2019.pdf]] 及 [[IEEE：2019 修订说明|https://grouper.ieee.org/groups/msc/ANSI_IEEE-Std-754-2019/background/]]。
+
+|!比较方式|!NaN|!正负零|!稳定排序保留什么|
+|普通数值 `<`|与一切不可比，含 NaN 时不构成严格弱序|等价|不能依赖它处理含 NaN 的列表|
+|应用规则：NaN 置后|所有 NaN 合成一个等价类|等价|NaN、重复数值、正负零各组的原始次序|
+|Julia `isless`（浮点数）|所有 NaN 等价且在数值之后|`-0.0` 在 `+0.0` 前|NaN 组及各同值同号零组的原始次序|
+|IEEE `totalOrder` 的严格版本|区分符号、quiet/signaling，并按实现的规则细分|`-0` 在 `+0` 前|全序下等价表示所对应记录的原始次序|
+
+Julia 的 `isless` 与 `isequal` 配套：`isequal(NaN,NaN)` 为 true，而 `isequal(-0.0,0.0)` 为 false。它称为全序，是相对于这些等价类而言；''不等同于逐个区分 NaN 表示的 IEEE totalOrder''。参见 [[Julia：isequal / isless|https://docs.julialang.org/en/v1/base/base/#Base.isequal]]。
+
+!! 可验证示例
+
+三种语言均使用以下带标签的输入，标签用于观察稳定性。按“NaN 置后、正负零等价”的应用规则，标签输出均应为 `G D E C A F B H`：两个 NaN 仍按 B、H 排列，两个 2 仍按 A、F 排列，零仍按 D（正零）、E（负零）排列。
+
+```
+A: 2    B: NaN    C: 1    D: +0    E: -0    F: 2    G: -∞    H: NaN
+```
+
+!!! C++20
+
+将代码保存为 `sort_nan.cpp`，例如用 `g++ -std=c++20 -O2 sort_nan.cpp -o sort_nan` 编译后运行；MSVC 可用 `cl /std:c++20 /EHsc /fp:precise sort_nan.cpp`。不要启用假设不存在 NaN 的 fast-math 选项。代码只构造 quiet NaN。
+
+```cpp
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <compare>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <vector>
+
+struct Item { double value; char id; };
+
+bool nan_last(double a, double b) {
+    const bool an = std::isnan(a), bn = std::isnan(b);
+    if (an != bn) return !an;
+    if (an) return false;
+    return a < b;
+}
+
+int main() {
+    static_assert(std::numeric_limits<double>::is_iec559);
+    const double n = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    std::vector<Item> v{{2,'A'}, {n,'B'}, {1,'C'}, {0.0,'D'},
+                        {-0.0,'E'}, {2,'F'}, {-inf,'G'}, {n,'H'}};
+    auto eq = [](double a, double b) {
+        return !nan_last(a,b) && !nan_last(b,a);
+    };
+    // Check the ordering laws on this finite sample (not a general proof).
+    for (auto a : v) {
+        assert(!nan_last(a.value, a.value));
+        for (auto b : v) for (auto c : v) {
+            if (nan_last(a.value,b.value) && nan_last(b.value,c.value))
+                assert(nan_last(a.value,c.value));
+            if (eq(a.value,b.value) && eq(b.value,c.value))
+                assert(eq(a.value,c.value));
+        }
+    }
+    std::stable_sort(v.begin(), v.end(), [](Item a, Item b) {
+        return nan_last(a.value, b.value);
+    });
+    std::string ids;
+    for (auto x : v) ids += x.id;
+    assert(ids == "GDECAFBH");
+    std::cout << ids << '\n';
+
+    // C++20 strong_order is consistent with IEEE totalOrder for IEC 559 types.
+    auto total_less = [](double a, double b) {
+        return std::strong_order(a,b) < 0;
+    };
+    const double neg_nan = std::copysign(n, -1.0);
+    const double pos_nan = std::copysign(n, 1.0);
+    assert(total_less(neg_nan, -inf));
+    assert(total_less(-0.0, +0.0));
+    assert(total_less(inf, pos_nan));
+    assert(!total_less(pos_nan, pos_nan));
+}
+```
+
+若要改用 IEEE 全序排序，将上面排序调用中的 `nan_last(a.value,b.value)` 改成 `std::strong_order(a.value,b.value) < 0`，并相应修改预期结果。`std::sort` 本身不保证稳定性；`std::stable_sort` 才保留等价记录次序。`std::strong_order` 的要求见 [[C++ Comparison algorithms|https://eel.is/c++draft/cmp.alg]]。
+
+!!! Python 3
+
+`sorted` 返回新列表，`list.sort` 就地修改；二者均稳定。下例的键会消除 NaN 的无序性。
+
+```python
+import math
+
+rows = [(2.0, 'A'), (float('nan'), 'B'), (1.0, 'C'), (0.0, 'D'),
+        (-0.0, 'E'), (2.0, 'F'), (-math.inf, 'G'), (float('nan'), 'H')]
+
+def nan_last_key(row):
+    x = row[0]
+    return (1, 0.0) if math.isnan(x) else (0, x)
+
+result = sorted(rows, key=nan_last_key)
+ids = ''.join(label for _, label in result)
+assert ids == 'GDECAFBH'
+assert [label for x, label in result if math.isnan(x)] == ['B', 'H']
+print(ids)
+
+# A counterexample to transitivity of incomparability for raw float <.
+n = float('nan')
+equiv = lambda a, b: not (a < b) and not (b < a)
+assert equiv(1.0, n) and equiv(n, 2.0) and not equiv(1.0, 2.0)
+```
+
+若需要按 binary64 表示全序排列，可以直接处理 64 位无符号编码：负编码逐位取反，非负编码翻转符号位，再按整数键升序。下例明确选择“最高小数位为 quiet 位、payload 沿用 2008 次序”的约定；这是符合 2019 的一种选择，而不是所有实现唯一的 NaN 次序。输入保持为整数编码，避免加载或运算改变 sNaN；不是把浮点数数值转换成整数。
+
+```python
+SIGN, MASK = 1 << 63, (1 << 64) - 1
+
+def total_key_bits(u):
+    assert 0 <= u <= MASK
+    return (~u & MASK) if u & SIGN else (u ^ SIGN)
+
+# -qNaN(payload 2,1), -sNaN(1), -inf, -1, -0,
+# +0, +1, +inf, +sNaN(1), +qNaN(payload 1,2)
+expected = [
+    0xfff8000000000002, 0xfff8000000000001, 0xfff0000000000001,
+    0xfff0000000000000, 0xbff0000000000000, 0x8000000000000000,
+    0x0000000000000000, 0x3ff0000000000000, 0x7ff0000000000000,
+    0x7ff0000000000001, 0x7ff8000000000001, 0x7ff8000000000002,
+]
+assert sorted(reversed(expected), key=total_key_bits) == expected
+assert all(total_key_bits(a) < total_key_bits(b)
+           for a, b in zip(expected, expected[1:]))
+print('binary64 total-order keys passed')
+```
+
+!!! Julia
+
+这里显式使用 `MergeSort` 说明稳定性，避免依赖旧版本的默认算法选择；Julia 1.9 起默认排序算法也保证稳定。自定义规则仍把正负零视为等价。
+
+```julia
+rows = [(2.0, 'A'), (NaN, 'B'), (1.0, 'C'), (0.0, 'D'),
+        (-0.0, 'E'), (2.0, 'F'), (-Inf, 'G'), (NaN, 'H')]
+
+function nan_last(a, b)
+    an, bn = isnan(a), isnan(b)
+    an != bn && return !an
+    an && return false
+    return a < b
+end
+
+result = sort(rows; by=first, lt=nan_last, alg=MergeSort)
+ids = join(last.(result))
+@assert ids == "GDECAFBH"
+println(ids)
+
+# Default lt=isless orders -0.0 before +0.0, so E precedes D.
+default_result = sort(rows; by=first, alg=MergeSort)
+@assert join(last.(default_result)) == "GEDCAFBH"
+@assert isequal(NaN, NaN) && !(NaN == NaN)
+@assert isless(-0.0, 0.0) && !isequal(-0.0, 0.0)
+@assert isequal(sort([2.0, NaN, 1.0, NaN]), [1.0, 2.0, NaN, NaN])
+
+# Julia isless merges distinct NaN encodings into one equivalence class.
+n1 = reinterpret(Float64, UInt64(0x7ff8000000000001))
+n2 = reinterpret(Float64, UInt64(0xfff8000000000002))
+@assert isequal(n1, n2) && !isless(n1, n2) && !isless(n2, n1)
+@assert isless(Inf, n2)
+```
+
+最后一个断言特别说明：即使是负号 NaN，Julia `isless` 也将其排在正无穷之后；IEEE `totalOrder` 则将负 NaN 排在负无穷之前。
+
+!! 常见算法与选择
+
+|!算法|!通常的实现方式|!稳定性要点|
+|[[冒泡排序]]|相邻比较并交换逆序项|只交换严格逆序项时稳定|
+|[[插入排序]]|把当前项插入已排序前缀|不越过等价项时稳定|
+|[[归并排序]]|分别排序子序列，再合并|相等时先取左侧项即可保持稳定|
+|[[快速排序]]|按枢轴分区，再递归排序|常见原地分区实现不稳定|
+|[[桶排序]]|按键分桶，再排序或收集桶|取决于分桶、桶内排序和收集是否保序|
+
+算法名称并不自动决定所有实现的稳定性。选型还需考虑数据规模、已有有序程度、键的分布、比较成本与额外内存；无论采用哪种算法，都应先处理 NaN、缺失值以及自定义比较器的顺序约定。
+
+!! 参考文献
+
+* [[C++：Sorting and related operations|https://eel.is/c++draft/alg.sorting.general]]、[[Stable algorithms|https://eel.is/c++draft/algorithm.stable]]、[[Comparison algorithms|https://eel.is/c++draft/cmp.alg]]。
+* [[Python Sorting HOWTO|https://docs.python.org/3/howto/sorting.html]]。
+* [[Julia：Sorting and Related Functions|https://docs.julialang.org/en/v1/base/sort/]]、[[isequal / isless|https://docs.julialang.org/en/v1/base/base/#Base.isequal]]。
+* [[IEEE 754-2019|https://rtrb.org/FileTransfer/IEEE%20754-2019.pdf]]，§5.10–5.11；[[IEEE 2019 修订说明|https://grouper.ieee.org/groups/msc/ANSI_IEEE-Std-754-2019/background/]]。
