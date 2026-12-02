@@ -1,7 +1,7 @@
 caption: Module
 created: 20190923090144140
 creator: miRoox
-modified: 20241231111002454
+modified: 20261202110010736
 modifier: miRoox
 parent: Wolfram语言：作用域
 tags: Wolfram语言：作用域
@@ -13,10 +13,12 @@ type: text/vnd.tiddlywiki
 
 `Module`提供变量的词法定界。它使范围内的变量具有类似[[C语言]]中局部变量的行为。
 
+假设 `i` 和 `a` 均未赋值。
+
 ```mathematica
 m = i^2;
 Module[{i = a}, i + m]
-(*输出：a+Sin[i]*)
+(*输出：a + i^2*)
 ```
 
 然而，和C语言等不同，Wolfram语言的符号式特征使它没有对变量的名称和对象的区分，同样的名称总是用于指代同一变量。因此，`Module` 在创建局部变量时，实际是创建新的符号并进行替换。
