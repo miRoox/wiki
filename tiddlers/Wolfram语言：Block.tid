@@ -1,7 +1,7 @@
 caption: Block
 created: 20190923091011027
 creator: miRoox
-modified: 20230316080522813
+modified: 20261202110010736
 modifier: miRoox
 parent: Wolfram语言：作用域
 tags: Wolfram语言：作用域
@@ -15,10 +15,12 @@ type: text/vnd.tiddlywiki
 
 在 [[Module|Wolfram语言：Module]] 中使用的例子用`Block`进行改写的话
 
+假设 `i` 和 `a` 均未赋值。
+
 ```mathematica
 m = i^2;
 Block[{i = a}, i + m]
-(*输出：a+Sin[a]*)
+(*输出：a + a^2*)
 ```
 
 基于这种特性，`Block` 经常被用在将副作用局域化的场合。比如：局部地进行深度递归，局部地清除值，局部地修改绘图主题等。
