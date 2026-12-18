@@ -2,7 +2,7 @@ aliases: ABCD矩阵
 caption: ABCD矩阵
 created: 20191106044233596
 creator: miRoox
-modified: 20240925121703418
+modified: 20261218131635877
 modifier: miRoox
 parent: 几何光学
 tags: TODO 几何光学
@@ -74,10 +74,15 @@ $$
 
 !!! 穿过一个薄透镜
 
-透镜焦距为$$f$$，置于折射率为$$n_0$$的介质中
+薄透镜两侧介质的折射率均为$$n_0$$，透镜在该介质中的焦距为$$f$$（会聚透镜取$$f>0$$），则
 $$
 \bf{M}=
 \begin{bmatrix}
-    1&0\\ \frac{n_0}{f}&1
+    1&0\\ -\frac{n_0}{f}&1
 \end{bmatrix}
+$$
+
+以会聚透镜为例，高度为$$r_0$$、平行于光轴的入射光线经过透镜后，约化角为$$\hat{\theta}=-n_0r_0/f$$。再传播一个焦距，光线的高度为
+$$
+r=r_0+\frac{f}{n_0}\left(-\frac{n_0r_0}{f}\right)=0
 $$
